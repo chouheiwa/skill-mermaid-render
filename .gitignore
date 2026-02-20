@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+
+# Temp files
+.temp/
+
+# Output
+output/
+*.svg
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+
+# Logs
+npm-debug.log*
+

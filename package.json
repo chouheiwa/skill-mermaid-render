@@ -1,0 +1,15 @@
+{
+  "name": "mermaid-render",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "mermaid-render": "./scripts/render.mjs",
+    "mermaid-render-batch": "./scripts/batch.mjs"
+  },
+  "dependencies": {
+    "@mermaid-js/mermaid-cli": "^11.12.0",
+    "puppeteer": "^23.11.1",
+    "svg2roughjs": "^3.2.1"
+  }
+}

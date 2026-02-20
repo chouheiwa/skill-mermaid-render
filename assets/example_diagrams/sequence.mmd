@@ -1,0 +1,9 @@
+sequenceDiagram
+    participant U as User
+    participant S as Server
+    participant DB as Database
+
+    U->>S: Send Request
+    S->>DB: Query Data
+    DB-->>S: Return Result
+    S-->>U: Response
