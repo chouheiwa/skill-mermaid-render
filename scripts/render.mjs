@@ -280,30 +280,27 @@ async function convertToHandDrawn(browser, svgFile, outputFile, options) {
       sketchSvg.setAttribute('viewBox', `0 0 ${width} ${height}`);
 
 
-      // CJK text fix (ported from live-editor Actions.svelte)
-      const CJK_RE = /[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/;
+      // Text alignment fix for all text elements
       sketchSvg.querySelectorAll('text, tspan').forEach((el) => {
         if (el.getAttribute('data-text-fixed') === 'true') return;
-        if (CJK_RE.test(el.textContent || '')) {
-          el.setAttribute('dominant-baseline', 'middle');
-          el.setAttribute('data-text-fixed', 'true');
-        }
+        el.setAttribute('dominant-baseline', 'middle');
+        el.setAttribute('data-text-fixed', 'true');
       });
       sketchSvg.querySelectorAll('foreignObject').forEach((foreignObj) => {
-        if (CJK_RE.test(foreignObj.textContent || '')) {
-          const h = parseFloat(foreignObj.getAttribute('height') || '24');
-          const y = parseFloat(foreignObj.getAttribute('y') || '0');
-          const newH = h * 1.5;
-          foreignObj.setAttribute('height', newH.toString());
-          foreignObj.setAttribute('y', (y - (newH - h) / 2).toString());
-          foreignObj.querySelectorAll('div, span, p').forEach((el) => {
-            el.style.display = 'flex';
-            el.style.alignItems = 'center';
-            el.style.justifyContent = 'center';
-            el.style.height = '100%';
-            el.style.lineHeight = '1.2';
-          });
-        }
+        if (foreignObj.getAttribute('data-text-fixed') === 'true') return;
+        const h = parseFloat(foreignObj.getAttribute('height') || '24');
+        const y = parseFloat(foreignObj.getAttribute('y') || '0');
+        const newH = h * 1.5;
+        foreignObj.setAttribute('height', newH.toString());
+        foreignObj.setAttribute('y', (y - (newH - h) / 2).toString());
+        foreignObj.setAttribute('data-text-fixed', 'true');
+        foreignObj.querySelectorAll('div, span, p').forEach((el) => {
+          el.style.display = 'flex';
+          el.style.alignItems = 'center';
+          el.style.justifyContent = 'center';
+          el.style.height = '100%';
+          el.style.lineHeight = '1.2';
+        });
       });
 
       return sketchSvg.outerHTML;
@@ -342,9 +339,29 @@ async function exportFromSvg(browser, svgFile, outputFile, format, opts) {
     const dimensions = await page.evaluate(() => {
       const svg = document.querySelector('svg');
       if (!svg) return null;
-      const w = parseFloat(svg.getAttribute('width')) || svg.getBoundingClientRect().width;
-      const h = parseFloat(svg.getAttribute('height')) || svg.getBoundingClientRect().height;
-      return { width: Math.ceil(w), height: Math.ceil(h) };
+
+      // Priority 1: viewBox provides the true logical dimensions
+      const viewBox = svg.getAttribute('viewBox');
+      if (viewBox) {
+        const parts = viewBox.split(/[\s,]+/).map(Number);
+        if (parts.length === 4 && parts[2] > 0 && parts[3] > 0) {
+          return { width: Math.ceil(parts[2]), height: Math.ceil(parts[3]) };
+        }
+      }
+
+      // Priority 2: width/height attributes (skip percentage values like "100%")
+      const widthAttr = svg.getAttribute('width');
+      const heightAttr = svg.getAttribute('height');
+      const isPixelValue = (v) => v && !v.includes('%') && !v.includes('em') && !v.includes('rem');
+      const w = isPixelValue(widthAttr) ? parseFloat(widthAttr) : 0;
+      const h = isPixelValue(heightAttr) ? parseFloat(heightAttr) : 0;
+      if (w > 0 && h > 0) {
+        return { width: Math.ceil(w), height: Math.ceil(h) };
+      }
+
+      // Priority 3: getBoundingClientRect fallback
+      const rect = svg.getBoundingClientRect();
+      return { width: Math.ceil(rect.width), height: Math.ceil(rect.height) };
     });
 
     if (dimensions) {
