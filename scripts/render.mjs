@@ -75,11 +75,13 @@ Options:
       --icon-packs <pkgs>  Icon packs, comma-separated (e.g. @iconify-json/logos)
       --font <name>        Font family (default: 'Comic Sans MS, cursive', set to null for original)
       --pencil-filter      Enable pencil filter effect
-      --no-randomize       Disable randomization (consistent output each time)
+      --randomize          Enable per-element randomization (off by default for consistent hachure)
       --seed <number>      Random seed (for reproducible output)
-      --roughness <number> Roughness (default: rough.js default)
-      --bowing <number>    Bowing (default: rough.js default)
-      --no-handdrawn       Skip hand-drawn conversion, use raw mmdc output only`;
+      --roughness <number>    Roughness (default: rough.js default)
+      --bowing <number>       Bowing (default: rough.js default)
+      --hachure-gap <number>  Gap between hachure lines in px (default: 4, smaller = denser)
+      --fill-weight <number>  Width of hachure lines in px (default: strokeWidth/2)
+      --no-handdrawn          Skip hand-drawn conversion, use raw mmdc output only`;
 
 /** Parse and validate a numeric argument. */
 function parseNumericArg(value, name, parseFunc = parseInt) {
@@ -100,8 +102,9 @@ function parseArgs() {
     configFile: null, cssFile: null,
     pdfFit: false, iconPacks: [],
     fontFamily: 'Comic Sans MS, cursive',
-    pencilFilter: false, randomize: true,
+    pencilFilter: false, randomize: false,
     seed: null, roughness: null, bowing: null,
+    hachureGap: null, fillWeight: null,
     noHanddrawn: false,
   };
 
@@ -123,11 +126,14 @@ function parseArgs() {
       case '--icon-packs': opts.iconPacks = val.split(',').map(s => s.trim()); i++; break;
       case '--font-family': case '--font': opts.fontFamily = val === 'null' ? null : val; i++; break;
       case '--pencil-filter': opts.pencilFilter = true; break;
+      case '--randomize': opts.randomize = true; break;
       case '--no-randomize': opts.randomize = false; break;
       case '--no-handdrawn': opts.noHanddrawn = true; break;
       case '--seed': opts.seed = parseNumericArg(val, 'seed'); i++; break;
       case '--roughness': opts.roughness = parseNumericArg(val, 'roughness', parseFloat); i++; break;
       case '--bowing': opts.bowing = parseNumericArg(val, 'bowing', parseFloat); i++; break;
+      case '--hachure-gap': opts.hachureGap = parseNumericArg(val, 'hachure-gap', parseFloat); i++; break;
+      case '--fill-weight': opts.fillWeight = parseNumericArg(val, 'fill-weight', parseFloat); i++; break;
       case '--help': case '-h': console.log(HELP); process.exit(0);
     }
   }
@@ -273,6 +279,7 @@ async function convertToHandDrawn(browser, svgFile, outputFile, options) {
       const width = sketchSvg.getAttribute('width');
       sketchSvg.setAttribute('viewBox', `0 0 ${width} ${height}`);
 
+
       // CJK text fix (ported from live-editor Actions.svelte)
       const CJK_RE = /[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/;
       sketchSvg.querySelectorAll('text, tspan').forEach((el) => {
@@ -373,9 +380,15 @@ async function exportFromSvg(browser, svgFile, outputFile, format, opts) {
 async function renderOne(browser, inputFile, outputFile, opts, tempDir) {
   const tempSvgFile = path.join(tempDir, `temp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.svg`);
 
-  const roughConfig = {};
+  const roughConfig = {
+    // 线条间距小 + 线条细：密而不暗，保留 hachure 手绘质感
+    hachureGap: 2,
+    fillWeight: 1.5,
+  };
   if (opts.roughness !== null) roughConfig.roughness = opts.roughness;
   if (opts.bowing !== null) roughConfig.bowing = opts.bowing;
+  if (opts.hachureGap !== null) roughConfig.hachureGap = opts.hachureGap;
+  if (opts.fillWeight !== null) roughConfig.fillWeight = opts.fillWeight;
 
   try {
     console.log('📐 Generating standard SVG...');

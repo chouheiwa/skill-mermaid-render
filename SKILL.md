@@ -1,29 +1,53 @@
 ---
 name: mermaid-render
-description: |
-  Render Mermaid diagrams as hand-drawn style SVG/PNG/PDF using svg2roughjs
-  (same approach as Mermaid Live Editor).
-  Supports all Mermaid diagram types, custom themes, CJK text optimization,
-  pencil filter, Markdown input, and more.
-
-  Use this skill when:
-  1. User asks to "render a hand-drawn diagram" or provides .mmd files
-  2. User asks to "create a flowchart/sequence/state diagram" in hand-drawn style
-  3. User needs to "batch process multiple diagrams" into hand-drawn style
-  4. User mentions "sketch", "hand-drawn", or "rough" style diagrams
-  5. User provides a Markdown file and needs to extract and render mermaid diagrams from it
+description: "Render Mermaid diagrams to SVG/PNG/PDF with optional hand-drawn (sketch) style. Supports all diagram types, multiple output formats, custom themes, CJK text, Markdown input, and batch processing."
 ---
 
 # Mermaid Render
 
-Render Mermaid diagrams as hand-drawn (sketch) style SVG/PNG/PDF. Uses Puppeteer + svg2roughjs, identical to Mermaid Live Editor's hand-drawn mode.
+Render Mermaid diagrams to SVG/PNG/PDF. Supports standard Mermaid output as well as hand-drawn (sketch) style via svg2roughjs — identical to Mermaid Live Editor's hand-drawn mode.
+
+By default, hand-drawn style is **enabled**. Use `--no-handdrawn` for standard Mermaid output.
+
+## When to Use This Skill
+
+1. User asks to "render", "visualize", or "generate" a Mermaid diagram
+2. User provides .mmd files or Mermaid code blocks and needs output images
+3. User wants to "create a flowchart/sequence/state/class/ER diagram"
+4. User needs to extract and render diagrams from a Markdown document
+5. User wants to "batch process" a directory of .mmd files
+6. User mentions "hand-drawn", "sketch", or "rough" style — keep default or add `--pencil-filter`
+7. User wants clean/standard Mermaid output (no hand-drawn) — use `--no-handdrawn`
+
+## ⚠️ Path Resolution (Important)
+
+All scripts are located in the same directory as this SKILL.md. Before running any script, you **must** determine the actual path of this file and derive the script directory from it.
+
+**Rule:** Replace every `$SKILL_DIR` placeholder in this document with the absolute path of the directory containing this SKILL.md file.
+
+Example: if this file is at `/path/to/mermaid-render/SKILL.md`, then `$SKILL_DIR` = `/path/to/mermaid-render`.
+
+```bash
+SKILL_DIR="<absolute path to the directory containing this SKILL.md>"
+```
+
+---
 
 ## Quick Start
 
-### Render a single diagram
+### Standard Mermaid output (no hand-drawn)
 
 ```bash
-node scripts/render.mjs \
+node "$SKILL_DIR/scripts/render.mjs" \
+  --input diagram.mmd \
+  --output diagram.svg \
+  --no-handdrawn
+```
+
+### Hand-drawn style (default)
+
+```bash
+node "$SKILL_DIR/scripts/render.mjs" \
   --input diagram.mmd \
   --output diagram.svg
 ```
@@ -31,7 +55,7 @@ node scripts/render.mjs \
 ### Output as PNG (high resolution)
 
 ```bash
-node scripts/render.mjs \
+node "$SKILL_DIR/scripts/render.mjs" \
   --input diagram.mmd \
   --output diagram.png \
   --scale 2
@@ -40,7 +64,7 @@ node scripts/render.mjs \
 ### Output as PDF
 
 ```bash
-node scripts/render.mjs \
+node "$SKILL_DIR/scripts/render.mjs" \
   --input diagram.mmd \
   --output diagram.pdf \
   --pdf-fit
@@ -49,7 +73,7 @@ node scripts/render.mjs \
 ### Extract and render from Markdown
 
 ```bash
-node scripts/render.mjs \
+node "$SKILL_DIR/scripts/render.mjs" \
   --input document.md \
   --output ./output-dir
 ```
@@ -57,7 +81,7 @@ node scripts/render.mjs \
 ### Batch render
 
 ```bash
-node scripts/batch.mjs \
+node "$SKILL_DIR/scripts/batch.mjs" \
   --input-dir ./diagrams \
   --output-dir ./output
 ```
@@ -69,23 +93,27 @@ node scripts/batch.mjs \
 **Step 1: What does the user want?**
 - **Render existing Mermaid code** → Save as .mmd file, use render.mjs
 - **Extract diagrams from Markdown** → Pass .md file directly
-- **Create a new diagram** → Refer to templates in assets/example_diagrams/
+- **Create a new diagram** → Refer to templates in `$SKILL_DIR/assets/example_diagrams/`
 - **Batch process** → Use batch.mjs
 
-**Step 2: Choose output format**
+**Step 2: Choose output style**
+- Default (hand-drawn) — sketch/rough style via svg2roughjs, same as Mermaid Live Editor
+- `--no-handdrawn` — clean standard Mermaid output, no sketch effect
+
+**Step 3: Choose output format**
 - `svg` — Vector, ideal for web and docs (default)
 - `png` — Bitmap, ideal for embedding and sharing (use --scale for resolution)
 - `pdf` — Ideal for printing (use --pdf-fit for auto-sizing)
 
-**Step 3: Choose theme**
+**Step 4: Choose theme**
 - `default` — Mermaid default theme
 - `neutral` — Neutral tones, good for documentation
 - `dark` — Dark theme
 - `forest` — Green theme
 
-**Step 4: Render**
+**Step 5: Render**
 ```bash
-node scripts/render.mjs -i input.mmd -o output.svg --theme neutral
+node "$SKILL_DIR/scripts/render.mjs" -i input.mmd -o output.svg --theme neutral
 ```
 
 ---
@@ -108,13 +136,15 @@ node scripts/render.mjs -i input.mmd -o output.svg --theme neutral
 | `-C, --css` | Custom CSS file | none |
 | `--pdf-fit` | Fit PDF to diagram size | off |
 | `--icon-packs` | Icon packs, comma-separated | none |
-| `--font` | Font family (set to `null` for original) | `Comic Sans MS, cursive` |
-| `--pencil-filter` | Enable pencil filter effect | off |
-| `--no-randomize` | Disable randomization (consistent output) | randomized |
+| `--font` | Font family for hand-drawn mode | `Comic Sans MS, cursive` |
+| `--pencil-filter` | Enable pencil filter effect (hand-drawn only) | off |
+| `--randomize` | Enable per-element randomization (causes variable hachure density) | off |
 | `--seed` | Random seed | none |
-| `--roughness` | Roughness | rough.js default |
-| `--bowing` | Bowing | rough.js default |
-| `--no-handdrawn` | Skip hand-drawn conversion, raw mmdc output | off |
+| `--roughness` | Roughness level (hand-drawn only) | rough.js default |
+| `--bowing` | Bowing level (hand-drawn only) | rough.js default |
+| `--hachure-gap` | Gap between hachure lines in px (smaller = denser) | `2` |
+| `--fill-weight` | Width of hachure lines in px | `1.5` |
+| `--no-handdrawn` | Skip hand-drawn conversion, output raw Mermaid SVG | off |
 
 ### batch.mjs
 
@@ -126,12 +156,14 @@ node scripts/render.mjs -i input.mmd -o output.svg --theme neutral
 | `-t, --theme` | Mermaid theme | `default` |
 | `--bg` | Background color | `transparent` |
 | `-s, --scale` | Scale factor (affects PNG resolution) | `1` |
-| `--font` | Font family | `Comic Sans MS, cursive` |
+| `--font` | Font family (hand-drawn mode) | `Comic Sans MS, cursive` |
 | `--pencil-filter` | Enable pencil filter effect | off |
-| `--no-randomize` | Disable randomization | randomized |
+| `--randomize` | Enable per-element randomization | off |
 | `--seed` | Random seed | none |
-| `--roughness` | Roughness | rough.js default |
-| `--bowing` | Bowing | rough.js default |
+| `--roughness` | Roughness level | rough.js default |
+| `--bowing` | Bowing level | rough.js default |
+| `--hachure-gap` | Gap between hachure lines in px | `2` |
+| `--fill-weight` | Width of hachure lines in px | `1.5` |
 | `--no-handdrawn` | Skip hand-drawn conversion | off |
 | `--concurrency` | Max parallel renders | `3` |
 
@@ -139,19 +171,28 @@ node scripts/render.mjs -i input.mmd -o output.svg --theme neutral
 
 ## Examples
 
-### Flowchart
+### Flowchart — standard style
 
 ```bash
-node scripts/render.mjs \
-  --input assets/example_diagrams/flowchart.mmd \
+node "$SKILL_DIR/scripts/render.mjs" \
+  --input "$SKILL_DIR/assets/example_diagrams/flowchart.mmd" \
+  --output flowchart.svg \
+  --no-handdrawn
+```
+
+### Flowchart — hand-drawn style
+
+```bash
+node "$SKILL_DIR/scripts/render.mjs" \
+  --input "$SKILL_DIR/assets/example_diagrams/flowchart.mmd" \
   --output flowchart.svg
 ```
 
-### Sequence diagram (high-res PNG)
+### Sequence diagram (high-res PNG, neutral theme)
 
 ```bash
-node scripts/render.mjs \
-  --input assets/example_diagrams/sequence.mmd \
+node "$SKILL_DIR/scripts/render.mjs" \
+  --input "$SKILL_DIR/assets/example_diagrams/sequence.mmd" \
   --output sequence.png \
   --scale 2 --theme neutral
 ```
@@ -159,8 +200,8 @@ node scripts/render.mjs \
 ### State diagram (auto-fit PDF)
 
 ```bash
-node scripts/render.mjs \
-  --input assets/example_diagrams/state.mmd \
+node "$SKILL_DIR/scripts/render.mjs" \
+  --input "$SKILL_DIR/assets/example_diagrams/state.mmd" \
   --output state.pdf \
   --pdf-fit --theme dark
 ```
@@ -169,17 +210,17 @@ node scripts/render.mjs \
 
 ```bash
 # Single code block → single output file
-node scripts/render.mjs -i doc.md -o diagram.svg
+node "$SKILL_DIR/scripts/render.mjs" -i doc.md -o diagram.svg
 
 # Multiple code blocks → output to directory (auto-named doc-1.svg, doc-2.svg, ...)
-node scripts/render.mjs -i doc.md -o ./output-dir
+node "$SKILL_DIR/scripts/render.mjs" -i doc.md -o ./output-dir
 ```
 
 ### Custom Mermaid config
 
 ```bash
 # config.json: { "theme": "neutral", "flowchart": { "curve": "basis" } }
-node scripts/render.mjs \
+node "$SKILL_DIR/scripts/render.mjs" \
   --input diagram.mmd \
   --output diagram.svg \
   --config config.json
@@ -188,7 +229,7 @@ node scripts/render.mjs \
 ### Custom CSS
 
 ```bash
-node scripts/render.mjs \
+node "$SKILL_DIR/scripts/render.mjs" \
   --input diagram.mmd \
   --output diagram.svg \
   --css custom.css
@@ -197,37 +238,28 @@ node scripts/render.mjs \
 ### Icon packs
 
 ```bash
-node scripts/render.mjs \
+node "$SKILL_DIR/scripts/render.mjs" \
   --input diagram.mmd \
   --output diagram.svg \
   --icon-packs @iconify-json/logos
 ```
 
-### Reproducible output (fixed seed)
+### Reproducible hand-drawn output (fixed seed)
 
 ```bash
-node scripts/render.mjs \
+node "$SKILL_DIR/scripts/render.mjs" \
   --input diagram.mmd \
   --output diagram.svg \
   --seed 42 --no-randomize
 ```
 
-### Pencil effect
+### Pencil filter effect
 
 ```bash
-node scripts/render.mjs \
+node "$SKILL_DIR/scripts/render.mjs" \
   --input diagram.mmd \
   --output diagram.svg \
   --pencil-filter
-```
-
-### Skip hand-drawn (raw Mermaid output)
-
-```bash
-node scripts/render.mjs \
-  --input diagram.mmd \
-  --output diagram.png \
-  --no-handdrawn --scale 2
 ```
 
 ---
@@ -240,13 +272,16 @@ node scripts/render.mjs \
 - State / lifecycle → `stateDiagram-v2`
 - Object model → `classDiagram`
 - Database → `erDiagram`
+- Timeline → `timeline`
+- Gantt / project → `gantt`
+- Mind map → `mindmap`
 
 **Step 2: Create .mmd file**
-Refer to templates in `assets/example_diagrams/`.
+Refer to templates in `$SKILL_DIR/assets/example_diagrams/`.
 
 **Step 3: Render and iterate**
 ```bash
-node scripts/render.mjs -i diagram.mmd -o preview.svg
+node "$SKILL_DIR/scripts/render.mjs" -i diagram.mmd -o preview.svg
 # Edit diagram.mmd based on feedback, re-render
 ```
 
@@ -254,17 +289,21 @@ node scripts/render.mjs -i diagram.mmd -o preview.svg
 
 ## Features
 
-- Identical to Mermaid Live Editor hand-drawn mode (svg2roughjs)
+### Mermaid rendering
+- All Mermaid diagram types supported (flowchart, sequence, state, class, ER, timeline, gantt, mindmap, etc.)
 - Output SVG / PNG / PDF
 - Markdown input support (auto-extracts mermaid code blocks)
 - CJK (Chinese/Japanese/Korean) text auto-optimization
-- All Mermaid diagram types supported
-- Custom node colors (style directives) preserved
 - Custom Mermaid config and CSS
 - Icon pack support (Iconify)
+- Custom themes: default, neutral, dark, forest
+
+### Hand-drawn style (default, disable with --no-handdrawn)
+- Identical to Mermaid Live Editor hand-drawn mode (powered by svg2roughjs)
+- Custom node colors (style directives) preserved
 - Pencil filter effect
-- Reproducible output (seed parameter)
-- Optional bypass of hand-drawn conversion (--no-handdrawn)
+- Roughness and bowing controls
+- Reproducible output via seed parameter
 
 ## Dependencies
 
@@ -282,7 +321,7 @@ node scripts/render.mjs -i diagram.mmd -o preview.svg
 ### puppeteer install fails
 Puppeteer needs to download Chromium. Ensure network access. Manual install:
 ```bash
-cd /path/to/skill && npm install
+cd "$SKILL_DIR" && npm install
 ```
 
 ### Mermaid syntax errors
