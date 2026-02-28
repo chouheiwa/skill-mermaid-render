@@ -328,7 +328,9 @@ async function convertToHandDrawn(browser, svgFile, outputFile, options) {
       return sketchSvg.outerHTML;
     }, svgContent, options);
 
-    await fs.writeFile(outputFile, result, 'utf-8');
+    // Fix unclosed <br> tags (should be <br/> in SVG/XML)
+    const fixedResult = result.replace(/<br>/gi, '<br/>');
+    await fs.writeFile(outputFile, fixedResult, 'utf-8');
   } finally {
     await page.close();
   }
