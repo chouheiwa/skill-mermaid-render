@@ -192,10 +192,9 @@ function buildMmdcArgs(inputFile, outputFile, opts) {
     '-i', inputFile,
     '-o', outputFile,
     '-b', opts.background,
-    '-w', String(opts.width),
-    '-H', String(opts.height),
-    '-s', String(opts.scale),
   ];
+  // Don't force width/height for SVG generation - let Mermaid auto-size
+  // Width/height will be used later for PNG/PDF export viewport
   if (opts.pdfFit) args.push('-f');
   for (const pack of opts.iconPacks) {
     args.push('--iconPacks', pack);
@@ -270,6 +269,11 @@ async function convertToHandDrawn(browser, svgFile, outputFile, options) {
       }
 
       await converter.sketch();
+      
+      // Preserve <style> and <defs> from original SVG before removing it
+      const originalStyles = Array.from(svgElement.querySelectorAll('style'));
+      const originalDefs = svgElement.querySelector('defs');
+      
       svgElement.remove();
 
       const sketchSvg = container.querySelector('svg');
@@ -278,6 +282,24 @@ async function convertToHandDrawn(browser, svgFile, outputFile, options) {
       const height = sketchSvg.getAttribute('height');
       const width = sketchSvg.getAttribute('width');
       sketchSvg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+
+      // Restore styles and defs to the new SVG
+      if (originalStyles.length > 0) {
+        originalStyles.forEach(styleEl => {
+          const clonedStyle = styleEl.cloneNode(true);
+          sketchSvg.insertBefore(clonedStyle, sketchSvg.firstChild);
+        });
+      }
+      if (originalDefs && originalDefs.children.length > 0) {
+        let targetDefs = sketchSvg.querySelector('defs');
+        if (!targetDefs) {
+          targetDefs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
+          sketchSvg.insertBefore(targetDefs, sketchSvg.firstChild);
+        }
+        Array.from(originalDefs.children).forEach(child => {
+          targetDefs.appendChild(child.cloneNode(true));
+        });
+      }
 
 
       // Text alignment fix for all text elements
