@@ -13,11 +13,17 @@ import { spawn } from 'child_process';
 import fs from 'fs/promises';
 import { existsSync } from 'fs';
 import path from 'path';
-import { fileURLToPath } from 'url';
+import { fileURLToPath, pathToFileURL } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const skillRoot = path.join(__dirname, '..');
 const mmdcBin = path.join(skillRoot, 'node_modules', '.bin', 'mmdc');
+
+// Hand-drawn mode font paths
+const FONTS_DIR = path.join(skillRoot, 'assets', 'fonts');
+const EXCALIFONT_PATH = path.join(FONTS_DIR, 'Excalifont-Regular.woff2');
+const XIAOLAI_PATH = path.join(FONTS_DIR, 'Xiaolai-Regular.ttf');
+const DEFAULT_HAND_DRAWN_FONT = 'Excalifont, Xiaolai, cursive';
 
 /** Run a command with spawn (array args, no shell injection). */
 function spawnAsync(cmd, args, options = {}) {
@@ -58,6 +64,89 @@ async function loadPuppeteer() {
   return (await import('puppeteer')).default;
 }
 
+/** Build @font-face CSS for Puppeteer pages using file:// URLs. */
+function buildFontFaceCSS() {
+  const excalifontUrl = pathToFileURL(EXCALIFONT_PATH).href;
+  const xiaolaiUrl = pathToFileURL(XIAOLAI_PATH).href;
+  return `
+    @font-face {
+      font-family: 'Excalifont';
+      src: url('${excalifontUrl}') format('woff2');
+      font-weight: normal;
+      font-style: normal;
+    }
+    @font-face {
+      font-family: 'Xiaolai';
+      src: url('${xiaolaiUrl}') format('truetype');
+      font-weight: normal;
+      font-style: normal;
+    }`;
+}
+
+/** Cache font file buffers (read once, reused across renders). */
+let _fontBuffers = null;
+async function loadFontBuffers() {
+  if (!_fontBuffers) {
+    const [excalifont, xiaolai] = await Promise.all([
+      fs.readFile(EXCALIFONT_PATH),
+      fs.readFile(XIAOLAI_PATH),
+    ]);
+    _fontBuffers = { excalifont, xiaolai };
+  }
+  return _fontBuffers;
+}
+
+/** Extract unique characters from SVG text content (excluding style/script blocks). */
+function extractUniqueChars(svgContent) {
+  const cleaned = svgContent
+    .replace(/<style[\s\S]*?<\/style>/gi, '')
+    .replace(/<script[\s\S]*?<\/script>/gi, '');
+  const textContent = cleaned.replace(/<[^>]+>/g, '');
+  const decoded = textContent
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"');
+  return [...new Set(decoded)].filter(c => c.trim()).join('');
+}
+
+/** Build subsetted @font-face CSS for SVG embedding (only glyphs used in the diagram). */
+async function buildSubsettedFontStyle(svgContent, fontFamily) {
+  if (!fontFamily) return '';
+
+  const needExcalifont = fontFamily.includes('Excalifont');
+  const needXiaolai = fontFamily.includes('Xiaolai');
+  if (!needExcalifont && !needXiaolai) return '';
+
+  const uniqueChars = extractUniqueChars(svgContent);
+  if (!uniqueChars) return '';
+
+  const subsetFont = (await import('subset-font')).default;
+  const { excalifont, xiaolai } = await loadFontBuffers();
+
+  const tasks = [];
+  if (needExcalifont) tasks.push(subsetFont(excalifont, uniqueChars, { targetFormat: 'woff2' }));
+  if (needXiaolai) tasks.push(subsetFont(xiaolai, uniqueChars, { targetFormat: 'woff2' }));
+
+  const results = await Promise.all(tasks);
+  let idx = 0;
+  let style = '';
+
+  if (needExcalifont) {
+    const subset = results[idx++];
+    if (subset.length > 0) {
+      style += `@font-face{font-family:'Excalifont';src:url(data:font/woff2;base64,${Buffer.from(subset).toString('base64')}) format('woff2');font-weight:normal;font-style:normal;}`;
+    }
+  }
+  if (needXiaolai) {
+    const subset = results[idx++];
+    if (subset.length > 0) {
+      style += `@font-face{font-family:'Xiaolai';src:url(data:font/woff2;base64,${Buffer.from(subset).toString('base64')}) format('woff2');font-weight:normal;font-style:normal;}`;
+    }
+  }
+  return style;
+}
+
 const HELP = `Usage: node render.mjs --input <file> --output <file> [options]
 
 Options:
@@ -73,7 +162,7 @@ Options:
   -C, --css <file>         Custom CSS file
       --pdf-fit            Fit PDF to diagram size
       --icon-packs <pkgs>  Icon packs, comma-separated (e.g. @iconify-json/logos)
-      --font <name>        Font family (default: 'Comic Sans MS, cursive', set to null for original)
+      --font <name>        Font family (default: 'Excalifont, Xiaolai, cursive', set to null for original)
       --pencil-filter      Enable pencil filter effect
       --randomize          Enable per-element randomization (off by default for consistent hachure)
       --seed <number>      Random seed (for reproducible output)
@@ -101,7 +190,7 @@ function parseArgs() {
     width: 800, height: 600, scale: 1,
     configFile: null, cssFile: null,
     pdfFit: false, iconPacks: [],
-    fontFamily: 'Comic Sans MS, cursive',
+    fontFamily: DEFAULT_HAND_DRAWN_FONT,
     pencilFilter: false, randomize: false,
     seed: null, roughness: null, bowing: null,
     hachureGap: null, fillWeight: null,
@@ -208,6 +297,11 @@ async function generateStandardSvg(inputFile, tempSvgFile, opts) {
 
   let mermaidConfig = { theme: opts.theme, flowchart: { useMaxWidth: true, htmlLabels: true } };
 
+  // When hand-drawn mode with custom fonts, set font in Mermaid config for correct text layout
+  if (!opts.noHanddrawn && opts.fontFamily) {
+    mermaidConfig.themeVariables = { fontFamily: opts.fontFamily };
+  }
+
   // Merge user-provided config file if present
   if (opts.configFile && existsSync(opts.configFile)) {
     const userConfig = JSON.parse(await fs.readFile(opts.configFile, 'utf-8'));
@@ -240,15 +334,26 @@ async function convertToHandDrawn(browser, svgFile, outputFile, options) {
   const svg2roughjsPath = path.resolve(skillRoot, 'node_modules/svg2roughjs/dist/svg2roughjs.umd.js');
   const svg2roughjsCode = await fs.readFile(svg2roughjsPath, 'utf-8');
 
-  const page = await browser.newPage();
-  try {
-    const html = `<!DOCTYPE html>
-<html><head><meta charset="utf-8"></head>
+  const fontFaceCSS = buildFontFaceCSS();
+  const tempDir = path.join(skillRoot, '.temp');
+  const tempHtmlFile = path.join(tempDir, `convert-page-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.html`);
+  const html = `<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>${fontFaceCSS}</style></head>
 <body>
   <div id="container"></div>
   <script>${svg2roughjsCode}<\/script>
 </body></html>`;
-    await page.setContent(html, { waitUntil: 'domcontentloaded' });
+  await fs.writeFile(tempHtmlFile, html, 'utf-8');
+
+  const page = await browser.newPage();
+  try {
+    await page.goto(pathToFileURL(tempHtmlFile).href, { waitUntil: 'domcontentloaded' });
+    // Force-load all declared fonts (not just on-demand) for correct text measurement
+    await page.evaluate(async () => {
+      const loads = [];
+      for (const face of document.fonts) { loads.push(face.load()); }
+      await Promise.all(loads);
+    });
 
     const result = await page.evaluate(async (svgStr, opts) => {
       const { Svg2Roughjs } = window.svg2roughjs;
@@ -302,10 +407,11 @@ async function convertToHandDrawn(browser, svgFile, outputFile, options) {
       }
 
 
-      // Text alignment fix for all text elements
+      // Text alignment & font fix for all text elements
       sketchSvg.querySelectorAll('text, tspan').forEach((el) => {
         if (el.getAttribute('data-text-fixed') === 'true') return;
         el.setAttribute('dominant-baseline', 'middle');
+        if (opts.fontFamily) el.style.fontFamily = opts.fontFamily;
         el.setAttribute('data-text-fixed', 'true');
       });
       sketchSvg.querySelectorAll('foreignObject').forEach((foreignObj) => {
@@ -315,30 +421,52 @@ async function convertToHandDrawn(browser, svgFile, outputFile, options) {
         const newH = h * 1.5;
         foreignObj.setAttribute('height', newH.toString());
         foreignObj.setAttribute('y', (y - (newH - h) / 2).toString());
+        foreignObj.setAttribute('overflow', 'visible');
         foreignObj.setAttribute('data-text-fixed', 'true');
+        // Only set font-family on text containers; preserve Mermaid's original centering CSS
         foreignObj.querySelectorAll('div, span, p').forEach((el) => {
-          el.style.display = 'flex';
-          el.style.alignItems = 'center';
-          el.style.justifyContent = 'center';
-          el.style.height = '100%';
-          el.style.lineHeight = '1.2';
+          if (opts.fontFamily) el.style.fontFamily = opts.fontFamily;
         });
+        // Set flex centering only on the outermost div (root HTML element)
+        const rootDiv = foreignObj.querySelector('div');
+        if (rootDiv) {
+          rootDiv.style.display = 'flex';
+          rootDiv.style.alignItems = 'center';
+          rootDiv.style.justifyContent = 'center';
+          rootDiv.style.height = '100%';
+          rootDiv.style.lineHeight = '1.2';
+          rootDiv.style.overflow = 'visible';
+        }
       });
 
       return sketchSvg.outerHTML;
     }, svgContent, options);
 
     // Fix unclosed <br> tags (should be <br/> in SVG/XML)
-    const fixedResult = result.replace(/<br>/gi, '<br/>');
+    let fixedResult = result.replace(/<br>/gi, '<br/>');
+
+    // Embed subsetted fonts in SVG (only glyphs used in diagram, both Excalifont & Xiaolai)
+    const embeddedFontStyle = await buildSubsettedFontStyle(fixedResult, options.fontFamily);
+    if (embeddedFontStyle) {
+      fixedResult = fixedResult.replace(
+        /(<svg[^>]*>)/,
+        `$1\n<style>${embeddedFontStyle}</style>`
+      );
+    }
+
     await fs.writeFile(outputFile, fixedResult, 'utf-8');
   } finally {
     await page.close();
+    try { await fs.unlink(tempHtmlFile); } catch {}
   }
 }
 
 /** Export hand-drawn SVG to PNG or PDF (accepts browser instance). */
 async function exportFromSvg(browser, svgFile, outputFile, format, opts) {
   const svgContent = await fs.readFile(svgFile, 'utf-8');
+  const fontFaceCSS = buildFontFaceCSS();
+  const tempDir = path.join(skillRoot, '.temp');
+  const tempHtmlFile = path.join(tempDir, `export-page-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.html`);
 
   const page = await browser.newPage();
   try {
@@ -352,12 +480,19 @@ async function exportFromSvg(browser, svgFile, outputFile, format, opts) {
     const html = `<!DOCTYPE html>
 <html><head><meta charset="utf-8">
 <style>
+  ${fontFaceCSS}
   html, body { margin: 0; padding: 0; background: ${bgColor}; }
   body { display: inline-block; }
   svg { display: block; }
 </style>
 </head><body>${svgContent}</body></html>`;
-    await page.setContent(html, { waitUntil: 'domcontentloaded' });
+    await fs.writeFile(tempHtmlFile, html, 'utf-8');
+    await page.goto(pathToFileURL(tempHtmlFile).href, { waitUntil: 'domcontentloaded' });
+    await page.evaluate(async () => {
+      const loads = [];
+      for (const face of document.fonts) { loads.push(face.load()); }
+      await Promise.all(loads);
+    });
     await page.waitForSelector('svg', { timeout: 5000 });
 
     const dimensions = await page.evaluate(() => {
@@ -394,7 +529,12 @@ async function exportFromSvg(browser, svgFile, outputFile, format, opts) {
         height: dimensions.height,
         deviceScaleFactor: opts.scale,
       });
-      await page.setContent(html, { waitUntil: 'domcontentloaded' });
+      await page.goto(pathToFileURL(tempHtmlFile).href, { waitUntil: 'domcontentloaded' });
+      await page.evaluate(async () => {
+      const loads = [];
+      for (const face of document.fonts) { loads.push(face.load()); }
+      await Promise.all(loads);
+    });
       await page.waitForSelector('svg', { timeout: 5000 });
     }
 
@@ -414,6 +554,7 @@ async function exportFromSvg(browser, svgFile, outputFile, format, opts) {
     }
   } finally {
     await page.close();
+    try { await fs.unlink(tempHtmlFile); } catch {}
   }
 }
 

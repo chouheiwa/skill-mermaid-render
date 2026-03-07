@@ -136,7 +136,7 @@ node "$SKILL_DIR/scripts/render.mjs" -i input.mmd -o output.svg --theme neutral
 | `-C, --css` | Custom CSS file | none |
 | `--pdf-fit` | Fit PDF to diagram size | off |
 | `--icon-packs` | Icon packs, comma-separated | none |
-| `--font` | Font family for hand-drawn mode | `Comic Sans MS, cursive` |
+| `--font` | Font family for hand-drawn mode | `Excalifont, Xiaolai, cursive` |
 | `--pencil-filter` | Enable pencil filter effect (hand-drawn only) | off |
 | `--randomize` | Enable per-element randomization (causes variable hachure density) | off |
 | `--seed` | Random seed | none |
@@ -156,7 +156,7 @@ node "$SKILL_DIR/scripts/render.mjs" -i input.mmd -o output.svg --theme neutral
 | `-t, --theme` | Mermaid theme | `default` |
 | `--bg` | Background color | `transparent` |
 | `-s, --scale` | Scale factor (affects PNG resolution) | `1` |
-| `--font` | Font family (hand-drawn mode) | `Comic Sans MS, cursive` |
+| `--font` | Font family (hand-drawn mode) | `Excalifont, Xiaolai, cursive` |
 | `--pencil-filter` | Enable pencil filter effect | off |
 | `--randomize` | Enable per-element randomization | off |
 | `--seed` | Random seed | none |

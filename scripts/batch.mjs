@@ -22,7 +22,7 @@ Options:
   -t, --theme <name>       Mermaid theme (default: default)
       --bg <color>         Background color (default: transparent)
   -s, --scale <number>     Scale factor, affects PNG resolution (default: 1)
-      --font <name>        Font family (default: 'Comic Sans MS, cursive')
+      --font <name>        Font family (default: 'Excalifont, Xiaolai, cursive')
       --pencil-filter      Enable pencil filter effect
       --no-randomize       Disable randomization (consistent output)
       --seed <number>      Random seed
@@ -50,7 +50,7 @@ function parseArgs() {
     theme: 'default',
     background: 'transparent',
     scale: 1,
-    fontFamily: 'Comic Sans MS, cursive',
+    fontFamily: 'Excalifont, Xiaolai, cursive',
     pencilFilter: false,
     randomize: true,
     seed: null,
